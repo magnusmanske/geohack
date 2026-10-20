@@ -134,7 +134,7 @@ impl MapSources {
         );
         rep_map.insert(
             "language".to_string(),
-            html_escape::encode_quoted_attribute(&self.language).to_string(),
+            wikimisc::escape::html(&self.language).into_owned(),
         );
         rep_map.insert("pagename_gmaps".to_string(), pagename_gmaps);
         // Ugly hack carried over from the PHP: NZTM is not implemented

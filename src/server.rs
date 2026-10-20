@@ -6,15 +6,13 @@ use crate::{
 use anyhow::Result;
 use axum::{
     Router,
-    extract::{Query, Request, State},
+    extract::{Query, State},
     http::{HeaderMap, StatusCode, header::CONTENT_TYPE},
-    middleware::{self, Next},
-    response::{Html, IntoResponse, Response},
+    response::{Html, IntoResponse},
     routing::get,
 };
-use std::{net::SocketAddr, time::Instant};
-use tower_http::{catch_panic::CatchPanicLayer, compression::CompressionLayer, trace::TraceLayer};
-use wikimisc::telemetry::{Telemetry, TelemetryError};
+use std::net::SocketAddr;
+use wikimisc::{server, telemetry::Telemetry};
 
 #[derive(Debug, Clone, Default)]
 struct AppState {
@@ -132,42 +130,26 @@ fn internal_server_error() -> (StatusCode, String) {
     )
 }
 
-/// Reports each request's status and duration to the service dashboard.
-async fn record_request(request: Request, next: Next) -> Response {
-    let start = Instant::now();
-    let response = next.run(request).await;
-    wikimisc::telemetry::record_http_request(response.status().as_u16(), start.elapsed());
-    response
-}
-
-/// Wraps the routes in the middleware stack. The last layer added is the
-/// outermost, so request metrics and tracing see the 500 that `CatchPanicLayer`
-/// turns a panicking handler into: a panic fails only its own request.
+/// Wraps the routes in the middleware stack: tracing, compression and panic
+/// catching, with request metrics outermost, so they also count the 500 that
+/// a panicking handler is turned into. A panic fails only its own request.
 fn add_layers<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
-    router
-        .layer(CatchPanicLayer::new())
-        .layer(middleware::from_fn(record_request))
-        .layer(TraceLayer::new_for_http())
-        .layer(CompressionLayer::new())
-    // .layer(CorsLayer::new().allow_origin(Any))
+    server::request_metrics(server::standard_layers(router), &[])
 }
 
 /// Starts pushing health and metrics to the service dashboard (token from
 /// `$DASHBOARD_TOKEN`). Optional: without a token, or on any error, GeoHack
-/// just runs without it.
+/// just runs without it. Signals are left to `server::serve`, which drains
+/// the requests in flight before the final push.
 fn start_telemetry() {
-    match Telemetry::builder("web")
+    Telemetry::builder("web")
         .version(env!("CARGO_PKG_VERSION"))
-        .install()
-    {
-        Ok(_) => tracing::info!("telemetry enabled"),
-        Err(error @ TelemetryError::NoToken) => tracing::info!("telemetry disabled: {error}"),
-        Err(error) => tracing::warn!("telemetry disabled: {error}"),
-    }
+        .handle_signals(false)
+        .install_or_log();
 }
 
-pub async fn run_server(address: [u8; 4], port: u16) -> Result<()> {
-    tracing_subscriber::fmt::init();
+pub async fn run_server(addr: SocketAddr) -> Result<()> {
+    wikimisc::logging::init();
     start_telemetry();
 
     let state = AppState::default();
@@ -186,13 +168,9 @@ pub async fn run_server(address: [u8; 4], port: u16) -> Result<()> {
         .route("/testcases.html", get(testcases_html));
     let app = add_layers(app).with_state(state);
 
-    let ip_addr = std::net::Ipv4Addr::from(address);
-    tracing::info!("Starting server on http://{ip_addr}:{port}");
-
-    let addr = SocketAddr::from((address, port));
-    tracing::debug!("listening on {}", addr);
+    tracing::info!("Starting server on http://{addr}");
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app).await?;
+    server::serve(listener, app).await?;
 
     Ok(())
 }
@@ -244,6 +222,7 @@ mod tests {
     /// (or, as with `panic = 'abort'`, take the whole process down).
     #[tokio::test]
     async fn test_panicking_handler_returns_500() {
+        use axum::extract::Request;
         use tower::ServiceExt;
         async fn panics() -> &'static str {
             panic!("test panic")

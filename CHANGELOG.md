@@ -32,6 +32,20 @@
 - The upstream User-Agent now carries a URL and contact address, as the
   Wikimedia User-Agent policy requires; generic agents are throttled harder.
 
+### Changed
+- Server plumbing now comes from wikimisc 0.3 (`server`, `logging`, `http`,
+  `escape`, `title`) instead of bespoke code.
+- On SIGTERM/SIGINT the server stops accepting connections and finishes the
+  requests in flight before the final telemetry push, instead of exiting
+  immediately.
+- `GEOHACK_ADDRESS` also accepts IPv6 addresses; invalid `GEOHACK_ADDRESS` /
+  `GEOHACK_PORT` values are logged before falling back to the defaults.
+- Logs go to stderr instead of stdout, and honour `RUST_LOG` (default `info`).
+- The upstream User-Agent carries the crate version (`GeoHack/0.1.1 (...)`
+  instead of `GeoHack/2.0 (...)`); the template client also asks for gzip
+  and gives up connecting after 10 s.
+- Apostrophes in user input are escaped as `&#39;` instead of `&#x27;`.
+
 ## 0.1.1 - 2026-07-28
 
 ### Security

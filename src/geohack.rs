@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 use std::ops::Range;
 use std::sync::LazyLock;
+use wikimisc::{escape, title};
 
 /// Fixups applied to every fetched MediaWiki page. Only the patterns are
 /// static; the `href` replacement depends on the request language.
@@ -170,9 +171,9 @@ impl GeoHack {
         let lang = Self::sanitize_html(query.language().unwrap_or("en"));
         let params = Self::sanitize_html(query.params());
         self.lang = Self::fix_language_code(&lang, "");
-        // encode_quoted_attribute escapes quotes as well as &<>, because these
-        // values also end up inside href="..." attributes in the template.
-        self.params = html_escape::encode_quoted_attribute(&params).to_string();
+        // escape::html escapes quotes as well as &<>, because these values
+        // also end up inside href="..." attributes in the template.
+        self.params = escape::html(&params).into_owned();
 
         if self.params.is_empty() {
             return Err(anyhow!(
@@ -196,10 +197,10 @@ impl GeoHack {
 
         // The default title is derived from the *unescaped* pagename, like the
         // original PHP; deriving it from self.pagename would double-escape
-        let title = Self::sanitize_html(query.title().unwrap_or(&pagename.replace('_', " ")));
+        let title = Self::sanitize_html(query.title().unwrap_or(&title::to_display(&pagename)));
 
-        self.pagename = html_escape::encode_quoted_attribute(&pagename).to_string();
-        self.title = html_escape::encode_quoted_attribute(&title).to_string();
+        self.pagename = escape::html(&pagename).into_owned();
+        self.title = escape::html(&title).into_owned();
 
         // Initialize Map Sources
         // Some(params)
@@ -241,7 +242,7 @@ impl GeoHack {
         if !self.title.is_empty() {
             format!("GeoHack - {}", self.title)
         } else if !self.pagename.is_empty() {
-            format!("GeoHack - {}", self.pagename.replace('_', " "))
+            format!("GeoHack - {}", title::to_display(&self.pagename))
         } else {
             let lat = MinSecResult::new(self.map_sources.p().latdeg());
             let lon = MinSecResult::new(self.map_sources.p().londeg());

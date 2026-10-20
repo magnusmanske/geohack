@@ -57,30 +57,10 @@ pub mod traverse_mercator;
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 use anyhow::Result;
-use std::env;
-use std::net::Ipv4Addr;
-
-fn ip_string_to_array(ip_str: &str) -> Option<[u8; 4]> {
-    match ip_str.parse::<Ipv4Addr>() {
-        Ok(ip_addr) => Some(ip_addr.octets()),
-        Err(_) => None,
-    }
-}
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let port: u16 = match env::var("GEOHACK_PORT") {
-        Ok(port) => port.as_str().parse::<u16>().unwrap_or(8000),
-        Err(_) => 8000,
-    };
-
-    let address = match env::var("GEOHACK_ADDRESS") {
-        Ok(ip) => ip_string_to_array(&ip),
-        Err(_) => None,
-    }
-    .unwrap_or([0, 0, 0, 0]);
-
-    server::run_server(address, port).await
+    server::run_server(wikimisc::server::listen_addr("GEOHACK", 8000)).await
 }
 
 /*

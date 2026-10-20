@@ -10,10 +10,14 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::Semaphore;
+use wikimisc::http;
 
 /// Per the Wikimedia User-Agent policy, which throttles generic agents harder:
 /// <https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy>
-const HTTP_USER_AGENT: &str = "GeoHack/2.0 (https://geohack.toolforge.org; magnusmanske@proton.me)";
+const HTTP_USER_AGENT: &str = wikimisc::user_agent!(
+    name = "GeoHack",
+    "https://geohack.toolforge.org; magnusmanske@proton.me"
+);
 
 /// How long a freshly fetched template is served without any revalidation.
 const FRESH_FOR: Duration = Duration::from_secs(60 * 60); // 1h
@@ -146,7 +150,7 @@ impl Default for Templates {
                 .max_capacity(CACHE_MAX_ENTRIES)
                 .time_to_live(SERVE_STALE_FOR)
                 .build(),
-            client: Self::build_reqwest_client().expect("Failed to build reqwest client"),
+            client: http::client(HTTP_USER_AGENT).expect("Failed to build reqwest client"),
             refresh_slots: Arc::new(Semaphore::new(MAX_CONCURRENT_REFRESHES)),
         }
     }
@@ -305,15 +309,6 @@ impl Templates {
         }
         let html = response.error_for_status()?.text().await?;
         Ok(Some(html.into()))
-    }
-
-    fn build_reqwest_client() -> Result<reqwest::Client> {
-        let client = reqwest::ClientBuilder::new()
-            .timeout(Duration::from_secs(60))
-            .redirect(reqwest::redirect::Policy::limited(10))
-            .user_agent(HTTP_USER_AGENT)
-            .build()?;
-        Ok(client)
     }
 
     /// ONLY TO BE USED FOR INTERNAL TESTING PURPOSES
