@@ -12,7 +12,7 @@ use axum::{
     routing::get,
 };
 use std::net::SocketAddr;
-use wikimisc::{server, telemetry::Telemetry};
+use wikimisc::{server, telemetry};
 
 #[derive(Debug, Clone, Default)]
 struct AppState {
@@ -142,10 +142,7 @@ fn add_layers<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> 
 /// just runs without it. Signals are left to `server::serve`, which drains
 /// the requests in flight before the final push.
 fn start_telemetry() {
-    Telemetry::builder("web")
-        .version(env!("CARGO_PKG_VERSION"))
-        .handle_signals(false)
-        .install_or_log();
+    telemetry::install_web(env!("CARGO_PKG_VERSION"), None);
 }
 
 pub async fn run_server(addr: SocketAddr) -> Result<()> {
