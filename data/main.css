@@ -1169,6 +1169,14 @@ pre {
 	#mw_content {
 		background-color: #202020;
 		border-color: #3a3a3a;
+		/*
+		 * Colour variables used by the on-wiki TemplateStyles (MediaWiki/Codex
+		 * dark mode). GeoHack does not load MediaWiki's skin CSS, so without
+		 * these the light fallbacks in `var(--x, light)` would win (issue #6).
+		 */
+		--background-color-neutral-subtle: #2b2b2b;
+		--border-color-base: #4a4a4a;
+		--color-base: #e6e6e6;
 	}
 
 	#mw_portlets {
@@ -1196,6 +1204,22 @@ pre {
 		background-color: #262626;
 		border-color: #4a4a4a;
 		color: #e6e6e6;
+	}
+
+	/*
+	 * TemplateStyles boxes with hard-coded light backgrounds (issue #6). Their
+	 * own dark variants are gated on MediaWiki's skin theme class, which
+	 * GeoHack does not set, so override them here.
+	 */
+	#mw_content .documentation,
+	#mw_content .documentation-metadata {
+		background-color: #0b1e1c;
+		color: inherit;
+	}
+
+	/* MediaWiki's own dark variant for the speedy-deletion notice */
+	#mw_content .ombox-speedy {
+		background-color: #310402;
 	}
 
 	#footer {

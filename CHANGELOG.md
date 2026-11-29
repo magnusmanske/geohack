@@ -25,6 +25,11 @@
   `process` no longer clones the output when no `region:` is given.
 
 ### Fixed
+- Dark mode is now readable for the on-wiki `TemplateStyles` boxes in
+  `Template:GeoTemplate` (documentation, ombox, geotemplate-details). GeoHack
+  now supplies the MediaWiki/Codex colour variables these styles use and
+  overrides the boxes whose dark variants are gated on a skin class GeoHack
+  does not set (issue #6).
 - A panic in a request handler no longer kills the whole process: release
   builds now unwind instead of aborting (`panic = 'abort'` removed), and the
   panicking request is answered with HTTP 500 instead of a dropped
