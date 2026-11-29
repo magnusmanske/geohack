@@ -5,6 +5,7 @@ use std::collections::HashMap;
 #[derive(Debug, Clone, Default)]
 pub struct TransverseMercatorForms {
     utm: Utm,
+    utm32: Utm,
     utm33: Utm,
     osgb36: OSGB36,
     ch1903: CH1903,
@@ -16,6 +17,8 @@ impl TransverseMercatorForms {
         Self {
             /* standard UTM */
             utm: Utm::from_lat_lon(p.latdeg(), p.londeg()),
+            /* fixed UTM zone as used by skraafoto (EPSG:25832) */
+            utm32: Utm::from_lat_lon_forced_zone(p.latdeg(), p.londeg(), 32),
             /* fixed UTM zone as used by iNatur */
             utm33: Utm::from_lat_lon_forced_zone(p.latdeg(), p.londeg(), 33),
             /* UK National Grid */
@@ -30,6 +33,8 @@ impl TransverseMercatorForms {
             "utmzone" => self.utm.zone(),
             "utmnorthing" => self.utm.northing().round(),
             "utmeasting" => self.utm.easting().round(),
+            "utm32northing" => self.utm32.northing().round(),
+            "utm32easting" => self.utm32.easting().round(),
             "utm33northing" => self.utm33.northing().round(),
             "utm33easting" => self.utm33.easting().round(),
             "osgb36ref" => self.osgb36.grid_reference(),
@@ -82,11 +87,28 @@ mod tests {
         assert!(rep_map.contains_key("utmzone"));
         assert!(rep_map.contains_key("utmnorthing"));
         assert!(rep_map.contains_key("utmeasting"));
+        assert!(rep_map.contains_key("utm32northing"));
+        assert!(rep_map.contains_key("utm32easting"));
         assert!(rep_map.contains_key("utm33northing"));
         assert!(rep_map.contains_key("utm33easting"));
         assert!(rep_map.contains_key("osgb36ref"));
         assert!(rep_map.contains_key("ch1903northing"));
         assert!(rep_map.contains_key("ch1903easting"));
+    }
+
+    #[test]
+    fn test_transverse_mercator_forms_utm32() {
+        // Copenhagen, naturally UTM zone 33, but skraafoto wants zone 32.
+        let geo = GeoParam::new("55.6703673_N_12.3887647_E").unwrap();
+        let tmf = TransverseMercatorForms::new(&geo);
+
+        let mut rep_map = HashMap::new();
+        tmf.add_rep_map(&mut rep_map);
+
+        assert_eq!(rep_map.get("utm32easting").unwrap(), "713100");
+        assert_eq!(rep_map.get("utm32northing").unwrap(), "6174600");
+        // The auto-zone values must stay different (zone 33).
+        assert_ne!(rep_map.get("utmeasting"), rep_map.get("utm32easting"));
     }
 
     #[test]

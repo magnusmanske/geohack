@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+- UTM zone 32N placeholders `{utm32easting}` and `{utm32northing}`, for
+  services that hard-code EPSG:25832 (e.g. skraafoto). Denmark spans zones
+  32 and 33, so the auto-detected UTM zone was wrong for eastern locations
+  (issue #5).
+
 ### Performance
 - Templates are now served stale-while-revalidate. Previously the first request
   after the 1-hour TTL expired had to wait for the upstream wiki, measured at

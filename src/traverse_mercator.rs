@@ -220,6 +220,21 @@ mod tests {
     }
 
     #[test]
+    fn test_utm_forced_zone_32() {
+        // 55.6704 N, 12.3888 E (Copenhagen) is naturally in zone 33, but
+        // skraafoto always uses UTM 32N (EPSG:25832). Reference values from
+        // the skraafoto link in GitHub issue #5.
+        let utm = Utm::from_lat_lon_forced_zone(55.670_367_3, 12.388_764_7, 32);
+        assert_eq!(utm.zone(), "32");
+        assert!((utm.easting() - 713_100.0).abs() < 1.0);
+        assert!((utm.northing() - 6_174_600.0).abs() < 1.0);
+
+        // The auto-detected zone for the same point is 33, so this is not a
+        // no-op: the forced zone is what makes the skraafoto link correct.
+        assert_eq!(Utm::from_lat_lon(55.670_367_3, 12.388_764_7).zone(), "33U");
+    }
+
+    #[test]
     fn test_utm_conversion() {
         let utm = Utm::from_lat_lon(40.7128, -74.0060);
         assert!(utm.northing() > 0.0);
