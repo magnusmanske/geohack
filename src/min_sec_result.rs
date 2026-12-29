@@ -1,11 +1,11 @@
 /// Result structure for make_minsec function
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct MinSecResult {
     deg: f64,
     min: f64,
     sec: f64,
-    ns: String,
-    ew: String,
+    ns: &'static str,
+    ew: &'static str,
 }
 
 impl MinSecResult {
@@ -24,8 +24,8 @@ impl MinSecResult {
             deg: deg_rounded,
             min: min_rounded,
             sec: sec_rounded,
-            ns: ns.to_string(),
-            ew: ew.to_string(),
+            ns,
+            ew,
         }
     }
 
@@ -41,12 +41,12 @@ impl MinSecResult {
         self.sec
     }
 
-    pub fn ns(&self) -> &str {
-        &self.ns
+    pub const fn ns(&self) -> &str {
+        self.ns
     }
 
-    pub fn ew(&self) -> &str {
-        &self.ew
+    pub const fn ew(&self) -> &str {
+        self.ew
     }
 }
 
