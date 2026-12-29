@@ -108,58 +108,56 @@ impl GeoHack {
         const DIV_CLOSE: &str = "</div>";
 
         let search_str = format!("<div id=\"{}\"", node_id);
-        if let Some(begin_pos) = html[begin..].find(&search_str) {
-            let begin = begin + begin_pos;
-            let mut end = begin;
-            let mut start = begin;
+        let Some(begin_pos) = html[begin..].find(&search_str) else {
+            return String::new();
+        };
+        let div_start = begin + begin_pos;
+        let mut end = div_start;
+        let mut start = div_start;
 
-            loop {
-                let next_end = html[end + DIV_CLOSE.len()..].find(DIV_CLOSE);
-                let next_start = html[start + DIV_OPEN.len()..].find(DIV_OPEN);
+        loop {
+            let next_end = html[end + DIV_CLOSE.len()..].find(DIV_CLOSE);
+            let next_start = html[start + DIV_OPEN.len()..].find(DIV_OPEN);
 
-                match (next_end, next_start) {
-                    (Some(e), Some(s)) => {
-                        end = end + DIV_CLOSE.len() + e;
-                        start = start + DIV_OPEN.len() + s;
-                        if start >= end {
-                            break;
-                        }
-                    }
-                    (Some(e), None) => {
-                        end = end + DIV_CLOSE.len() + e;
+            match (next_end, next_start) {
+                (Some(e), Some(s)) => {
+                    end += DIV_CLOSE.len() + e;
+                    start += DIV_OPEN.len() + s;
+                    if start >= end {
                         break;
                     }
-                    _ => return String::new(),
                 }
+                (Some(e), None) => {
+                    end += DIV_CLOSE.len() + e;
+                    break;
+                }
+                _ => return String::new(),
             }
-
-            html[begin..end + DIV_CLOSE.len()].to_string()
-        } else {
-            String::new()
         }
+
+        html[div_start..end + DIV_CLOSE.len()].to_string()
     }
 
     /// Make a link for language switching
     pub fn make_link(lang: &str, params: &str, pagename: &str) -> String {
-        let mut query = if !pagename.is_empty() {
-            format!("&pagename={}", pagename)
-        } else {
-            String::new()
-        };
+        let mut query = Vec::new();
+        if !pagename.is_empty() {
+            query.push(format!("pagename={pagename}"));
+        }
 
         // TODO params match characters: %+
-        let path = if !RE_MAKE_LINK.is_match(params) {
+        if !RE_MAKE_LINK.is_match(params) {
             // Short url
-            format!("/{}/{}", lang, params)
+            let path = format!("/{lang}/{params}");
+            if query.is_empty() {
+                path
+            } else {
+                format!("{path}?{}", query.join("&"))
+            }
         } else {
-            query.push_str(&format!("&language={}&params={}", lang, params));
-            "/geohack".to_string()
-        };
-
-        if !query.is_empty() {
-            format!("{}?{}", path, &query[1..])
-        } else {
-            path
+            query.push(format!("language={lang}"));
+            query.push(format!("params={params}"));
+            format!("/geohack?{}", query.join("&"))
         }
     }
 
@@ -209,15 +207,13 @@ impl GeoHack {
         const FALLBACK_LANGUAGE: &str = "en";
         let lang = self.lang.trim().to_ascii_lowercase();
         if lang.is_empty() {
-            FALLBACK_LANGUAGE.to_string()
-        } else {
-            // For sub-language codes like "de-DE", fall back to parent language "de"
-            // since sub-language Wikipedia sites typically don't exist
-            lang.split('-')
-                .next()
-                .unwrap_or(FALLBACK_LANGUAGE)
-                .to_string()
+            return FALLBACK_LANGUAGE.to_string();
         }
+        // For sub-language codes like "de-DE", fall back to parent language "de"
+        // since sub-language Wikipedia sites typically don't exist
+        lang.split_once('-')
+            .map_or(lang.as_str(), |(parent, _)| parent)
+            .to_string()
     }
 
     /// Detect region from parameters
@@ -498,17 +494,9 @@ Waarschuwing:
             return None;
         }
         // Find the earliest delimiter (either '-' or '_') to truncate at
-        let truncate_at = [end.find('-'), end.find('_')]
-            .into_iter()
-            .flatten()
-            .min()
-            .unwrap_or(end.len());
+        let truncate_at = end.find(&['-', '_'][..]).unwrap_or(end.len());
         let region = end[..truncate_at].to_uppercase();
-        if region.is_empty() {
-            None
-        } else {
-            Some(region)
-        }
+        (!region.is_empty()).then_some(region)
     }
 }
 
