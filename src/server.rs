@@ -84,10 +84,7 @@ async fn geohack(
             .and_then(|v| v.to_str().ok())
             .map(|s| s.to_string()),
     );
-    let mut geohack = GeoHack::new().map_err(|error| {
-        tracing::error!(%error, "GeoHack::new failed");
-        internal_server_error()
-    })?;
+    let mut geohack = GeoHack::new();
     // Failures here are caused by invalid user input (bad params etc.)
     geohack.init_from_query(&query).map_err(|error| {
         tracing::info!(%error, params = query.params(), "Rejected query parameters");

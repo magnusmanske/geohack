@@ -2,7 +2,7 @@
  * Copyright 2006 by <Magnus Manske> <magnusmanske@googlemail.com>
  * Released under GPL
  * Converted to Rust 2005 by <Magnus Manske> <magnusmanske@googlemail.com>
-*/
+ */
 use crate::map_sources::MapSources;
 use crate::min_sec_result::MinSecResult;
 use crate::query_parameters::QueryParameters;
@@ -29,6 +29,11 @@ static PAGE_FIXUPS: LazyLock<AhoCorasick> = LazyLock::new(|| {
     .expect("PAGE_FIXUPS patterns are valid")
 });
 
+/// Logo URLs for the supported globes, parsed once from the bundled JSON.
+static LOGO_URLS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../data/logos.json")).expect("Invalid JSON in logos.json")
+});
+
 /// Main GeoHack application struct
 #[derive(Debug, Clone)]
 pub struct GeoHack {
@@ -41,15 +46,20 @@ pub struct GeoHack {
     globe: String,
     nlzoom: String,
     page_content: String,
-    logo_urls: HashMap<String, String>,
     actions: String,
     languages: String,
 }
 
+impl Default for GeoHack {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GeoHack {
     /// Create a new GeoHack instance
-    pub fn new() -> Result<Self> {
-        Ok(GeoHack {
+    pub fn new() -> Self {
+        GeoHack {
             lang: "en".to_string(),
             params: String::new(),
             pagename: String::new(),
@@ -59,10 +69,9 @@ impl GeoHack {
             globe: String::new(),
             nlzoom: String::new(),
             page_content: String::new(),
-            logo_urls: Self::init_logo_urls(),
             actions: String::new(),
             languages: String::new(),
-        })
+        }
     }
 
     pub fn lang(&self) -> &str {
@@ -73,22 +82,9 @@ impl GeoHack {
         &self.globe
     }
 
-    /// Initialize logo URLs for different celestial bodies
-    fn init_logo_urls() -> HashMap<String, String> {
-        let json_text = include_str!("../data/logos.json");
-        serde_json::from_str(json_text).expect("Invalid JSON in logos.json")
-    }
-
-    /// Get request parameter with default value
-    pub fn get_request(
-        &self,
-        params: &HashMap<String, String>,
-        key: &str,
-        default: &str,
-    ) -> String {
-        params
-            .get(key)
-            .map_or_else(|| default.to_string(), |value| Self::sanitize_html(value))
+    /// Logo URLs for different celestial bodies
+    fn logo_urls() -> &'static HashMap<String, String> {
+        &LOGO_URLS
     }
 
     fn sanitize_html(html: &str) -> String {
@@ -203,7 +199,6 @@ impl GeoHack {
         self.title = escape::html(&title).into_owned();
 
         // Initialize Map Sources
-        // Some(params)
         self.map_sources = MapSources::new(&self.params, &self.language_with_fallback())?;
 
         self.detect_region_zoom_globe();
@@ -251,11 +246,11 @@ impl GeoHack {
     }
 
     fn logo_url(&self) -> &str {
-        static EMPTY: String = String::new();
-        self.logo_urls
+        let logo_urls = Self::logo_urls();
+        logo_urls
             .get(&self.globe)
-            .or_else(|| self.logo_urls.get(""))
-            .unwrap_or(&EMPTY)
+            .or_else(|| logo_urls.get(""))
+            .map_or("", String::as_str)
     }
 
     /// Build the output HTML
@@ -584,7 +579,7 @@ mod tests {
 
     #[test]
     fn test_language_with_fallback() {
-        let mut geohack = GeoHack::new().unwrap();
+        let mut geohack = GeoHack::new();
 
         // Simple language code should stay as-is
         geohack.lang = "de".to_string();
@@ -610,25 +605,26 @@ mod tests {
 
     #[test]
     fn test_logo_urls() {
-        let geohack = GeoHack::new().unwrap();
-        assert!(geohack.logo_urls.contains_key("earth"));
-        assert!(geohack.logo_urls.contains_key("mars"));
-        assert!(geohack.logo_urls.contains_key("moon"));
+        let logo_urls = GeoHack::logo_urls();
+        assert!(logo_urls.contains_key("earth"));
+        assert!(logo_urls.contains_key("mars"));
+        assert!(logo_urls.contains_key("moon"));
+        // Parsed once, not per GeoHack instance
+        assert!(std::ptr::eq(logo_urls, GeoHack::logo_urls()));
     }
 
     #[test]
     fn test_detect_region() {
-        let mut geohack = GeoHack::new().unwrap();
-        *geohack.map_sources.p_mut().pieces_mut() =
-            vec!["region:US-NY".to_string(), "globe:mars".to_string()];
+        let mut geohack = GeoHack::new();
+        geohack.map_sources = MapSources::new("40_N_74_W_region:US-NY_globe:mars", "en").unwrap();
         geohack.detect_region_zoom_globe();
         assert_eq!(geohack.region_name, Some("US".to_string()));
         assert_eq!(geohack.globe, "mars");
     }
 
     #[test]
-    fn test_init_logo_urls() {
-        let logo_urls = GeoHack::init_logo_urls();
+    fn test_logo_urls_contains_neptune() {
+        let logo_urls = GeoHack::logo_urls();
         assert!(logo_urls.contains_key("earth"));
         assert!(logo_urls.contains_key("mars"));
         assert!(logo_urls.contains_key("moon"));
@@ -646,7 +642,7 @@ mod tests {
         const STANDARD_WIDTHS: [&str; 11] = [
             "20", "40", "60", "120", "250", "330", "500", "960", "1280", "1920", "3840",
         ];
-        for (globe, url) in GeoHack::init_logo_urls() {
+        for (globe, url) in GeoHack::logo_urls() {
             if !url.contains("upload.wikimedia.org/wikipedia/commons/thumb/") {
                 continue;
             }
@@ -666,7 +662,7 @@ mod tests {
     fn test_quotes_escaped_in_user_input() {
         // Double quotes must be escaped: params/pagename/title end up inside
         // href="..." attributes, where a raw quote allows attribute injection
-        let mut geohack = GeoHack::new().unwrap();
+        let mut geohack = GeoHack::new();
         let query = QueryParameters::new_for_test(
             "40_N_74_W_region:XX\"",
             Some(r#"x" onmouseover="alert(1)"#),
@@ -680,7 +676,7 @@ mod tests {
 
     #[test]
     fn test_default_title_not_double_escaped() {
-        let mut geohack = GeoHack::new().unwrap();
+        let mut geohack = GeoHack::new();
         let mut query = QueryParameters::new_for_test("40_N_74_W", None);
         query.set_http_referrer(Some(
             "https://en.wikipedia.org/wiki/Tom_%26_Jerry".to_string(),
@@ -698,7 +694,7 @@ mod tests {
     async fn run_geohack(query: QueryParameters) -> Result<String> {
         let templates = Templates::default();
         templates.seed_test_cases().await?;
-        let mut geohack = GeoHack::new()?;
+        let mut geohack = GeoHack::new();
         geohack.init_from_query(&query)?;
         let language = geohack.lang().trim().to_ascii_lowercase();
         let globe = geohack.globe().trim().to_ascii_lowercase();

@@ -22,30 +22,8 @@ impl CoordinateGroup {
         let lat = MinSecResult::new(p.latdeg());
         let lon = MinSecResult::new(p.londeg());
 
-        // Hack for negative, small degrees
-        let latdegint = if p.latdeg() < 0.0 && lat.deg() as i32 == 0 {
-            "-0".to_string()
-        } else {
-            (lat.deg() as i32).to_string()
-        };
-
-        let londegint = if p.londeg() < 0.0 && lon.deg() as i32 == 0 {
-            "-0".to_string()
-        } else {
-            (lon.deg() as i32).to_string()
-        };
-
-        let latdeground = if p.latdeg() < 0.0 && lat.deg().round() as i32 == 0 {
-            "-0".to_string()
-        } else {
-            lat.deg().round().to_string()
-        };
-
-        let londeground = if p.londeg() < 0.0 && lon.deg().round() as i32 == 0 {
-            "-0".to_string()
-        } else {
-            lon.deg().round().to_string()
-        };
+        let (latdegint, latdeground) = Self::degree_strings(p.latdeg(), lat.deg());
+        let (londegint, londeground) = Self::degree_strings(p.londeg(), lon.deg());
 
         let latdeg_outer_abs = lat.deg().abs().ceil() as i32;
         let londeg_outer_abs = lon.deg().abs().ceil() as i32;
@@ -66,6 +44,24 @@ impl CoordinateGroup {
             londeg_outer_abs,
             longantipodes,
         }
+    }
+
+    /// Truncated and rounded degree strings, preserving the sign of small
+    /// negative values as "-0" (a PHP compatibility hack).
+    fn degree_strings(raw: f64, deg: f64) -> (String, String) {
+        let truncated = deg as i32;
+        let rounded = deg.round() as i32;
+        let degree_int = if raw < 0.0 && truncated == 0 {
+            "-0".to_string()
+        } else {
+            truncated.to_string()
+        };
+        let degree_round = if raw < 0.0 && rounded == 0 {
+            "-0".to_string()
+        } else {
+            deg.round().to_string()
+        };
+        (degree_int, degree_round)
     }
 
     pub fn add_rep_map(&self, rep_map: &mut HashMap<String, String>) {
@@ -124,6 +120,8 @@ mod tests {
 
         assert_eq!(cg.latdegint, "-0");
         assert_eq!(cg.londegint, "-0");
+        assert_eq!(cg.latdeground, "-0");
+        assert_eq!(cg.londeground, "-0");
     }
 
     #[test]

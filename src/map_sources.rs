@@ -66,9 +66,8 @@ static DEFAULT_SCALES: LazyLock<HashMap<&'static str, i32>> = LazyLock::new(|| {
 #[derive(Debug, Clone, Default)]
 pub struct MapSources {
     p: GeoParam,
-    mapsources: String,
     thetext: String,
-    params: Option<String>,
+    params: String,
     language: String,
 }
 
@@ -78,19 +77,14 @@ impl MapSources {
 
         Ok(MapSources {
             p,
-            mapsources: "Map sources".to_string(),
             thetext: String::new(),
-            params: Some(params.to_string()),
+            params: params.to_string(),
             language: language.to_string(),
         })
     }
 
     pub const fn p(&self) -> &GeoParam {
         &self.p
-    }
-
-    pub const fn p_mut(&mut self) -> &mut GeoParam {
-        &mut self.p
     }
 
     pub fn set_thetext(&mut self, thetext: String) {
@@ -105,7 +99,7 @@ impl MapSources {
 
         let tmf = TransverseMercatorForms::new(&self.p);
         let cg = CoordinateGroup::new(&self.p);
-        let region = self.get_region(&attr);
+        let region = Self::get_region(&attr);
         let misc = MiscMapSourceValues::new(r_pagename, r_title, &region, attr);
 
         self.replace_in_page(tmf, cg, misc)
@@ -130,7 +124,7 @@ impl MapSources {
             "params".to_string(),
             // Already HTML-escaped by GeoHack::init_from_query; escaping again
             // here would double-escape (the PHP escapes exactly once)
-            self.params.clone().unwrap_or_default(),
+            self.params.clone(),
         );
         rep_map.insert(
             "language".to_string(),
@@ -160,35 +154,21 @@ impl MapSources {
         Ok(result)
     }
 
-    fn get_region(&mut self, attr: &HashMap<String, String>) -> String {
-        /*
-         *  Look up page from Wikipedia
-         *  See if we have something in
-         *  [[Wikipedia:Map sources]] or equivalent.
-         *  A subpage can be specified
-         */
-        let mut src = self.mapsources.clone();
-        let mut region = String::new();
-
-        if let Some(page) = attr.get("page") {
-            if !page.is_empty() {
-                src.push('/');
-                src.push_str(page); // subpage specified
-            }
-        } else if let Some(globe) = attr.get("globe") {
-            if !globe.is_empty() {
-                src.push('/');
-                src.push_str(globe); // subpage specified
-            }
-        } else if let Some(reg) = attr.get("region")
-            && !reg.is_empty()
-        {
-            // Truncate by characters, not bytes: byte slicing panics on
-            // multi-byte UTF-8 in the user-supplied region code.
-            let prefix: String = reg.chars().take(2).collect();
-            region = format!("/{}", prefix.to_uppercase());
+    fn get_region(attr: &HashMap<String, String>) -> String {
+        // `page` and `globe` take precedence over `region`, as in the PHP
+        // original, where they selected a `Map sources/<subpage>` page.
+        if attr.contains_key("page") || attr.contains_key("globe") {
+            return String::new();
         }
-        region
+        match attr.get("region") {
+            Some(reg) if !reg.is_empty() => {
+                // Truncate by characters, not bytes: byte slicing panics on
+                // multi-byte UTF-8 in the user-supplied region code.
+                let prefix: String = reg.chars().take(2).collect();
+                format!("/{}", prefix.to_uppercase())
+            }
+            _ => String::new(),
+        }
     }
 
     fn default_scale(&mut self, attr: &mut HashMap<String, String>) {
@@ -277,17 +257,29 @@ mod tests {
     fn test_map_sources_new() {
         let ms = MapSources::new("40_N_74_W_type:city", "en").unwrap();
         assert_eq!(ms.language, "en");
-        assert!(ms.params.is_some());
-        assert_eq!(ms.mapsources, "Map sources");
+        assert_eq!(ms.params, "40_N_74_W_type:city");
     }
 
     #[test]
     fn test_get_region_multibyte_does_not_panic() {
-        let mut ms = MapSources::new("40_N_74_W", "en").unwrap();
         let mut attr = HashMap::new();
         // Byte 2 is in the middle of the multi-byte 'é'; byte slicing would panic
         attr.insert("region".to_string(), "xé".to_string());
-        assert_eq!(ms.get_region(&attr), "/XÉ");
+        assert_eq!(MapSources::get_region(&attr), "/XÉ");
+    }
+
+    #[test]
+    fn test_get_region_page_and_globe_take_precedence() {
+        let mut attr = HashMap::new();
+        attr.insert("region".to_string(), "US-NY".to_string());
+        assert_eq!(MapSources::get_region(&attr), "/US");
+
+        attr.insert("page".to_string(), "Foo".to_string());
+        assert_eq!(MapSources::get_region(&attr), "");
+
+        attr.remove("page");
+        attr.insert("globe".to_string(), "mars".to_string());
+        assert_eq!(MapSources::get_region(&attr), "");
     }
 
     #[test]

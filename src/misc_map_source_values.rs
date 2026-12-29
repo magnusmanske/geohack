@@ -114,7 +114,7 @@ impl MiscMapSourceValues {
          * FIXME calibration
          * 1.0 for 1:1000000
          */
-        scale_float * 1.0 / 1000000.0
+        scale_float / 1_000_000.0
     }
 
     pub const fn scale_float(&self) -> f64 {
@@ -166,7 +166,6 @@ impl MiscMapSourceValues {
     }
 
     pub fn add_rep_map(&self, rep_map: &mut HashMap<String, String>) {
-        let empty = String::new();
         insert_map!(rep_map, {
             "scale" => self.scale_float,
             "mmscale" => self.mmscale,
@@ -174,10 +173,10 @@ impl MiscMapSourceValues {
             "zoom" => self.zoom,
             "osmzoom" => self.osmzoom,
             "span" => self.span,
-            "type" => self.attr.get("type").unwrap_or(&empty),
-            "region" => self.attr.get("region").unwrap_or(&empty),
-            "globe" => self.attr.get("globe").unwrap_or(&empty),
-            "page" => self.attr.get("page").unwrap_or(&empty),
+            "type" => self.attr.get("type").map_or("", String::as_str),
+            "region" => self.attr.get("region").map_or("", String::as_str),
+            "globe" => self.attr.get("globe").map_or("", String::as_str),
+            "page" => self.attr.get("page").map_or("", String::as_str),
             "pagename" => &self.r_pagename,
             "title" => &self.r_title,
             "pagenamee" => urlencoding::encode(&self.r_pagename),

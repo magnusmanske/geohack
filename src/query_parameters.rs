@@ -6,14 +6,6 @@ pub struct QueryParameters {
     language: Option<String>,
     pagename: Option<String>,
     params: String,
-    // default: Option<String>,
-    // dim: Option<String>,
-    // globe: Option<String>,
-    // region: Option<String>,
-    // scale: Option<String>,
-    // #[serde(rename = "type")]
-    // typename: Option<String>,
-    // zoom: Option<String>,
     #[serde(rename = "project")]
     project_field: Option<String>,
     title: Option<String>,

@@ -1,8 +1,6 @@
 use anyhow::{Result, anyhow};
 use std::collections::HashMap;
 
-use crate::min_sec_result::MinSecResult;
-
 /// Parse geographic parameters
 #[derive(Debug, Clone, Default)]
 pub struct GeoParam {
@@ -108,75 +106,54 @@ impl GeoParam {
 
     /// Parse coordinates based on format and return direction indicators and minute/second values
     fn parse_coordinate_format(&mut self) -> Result<(String, String, f64, f64, f64, f64)> {
-        let mut lat_ns = "N".to_string();
-        let mut lon_ew = "E".to_string();
-        let mut latmin = 0.0;
-        let mut lonmin = 0.0;
-        let mut latsec = 0.0;
-        let mut lonsec = 0.0;
-
         // Check for semicolon-separated format (e.g., "40.7128;-74.0060")
         if let Some(i) = self.pieces[0].find(';') {
             let piece = self.pieces.remove(0);
             self.latdeg = piece[..i].parse().unwrap_or(0.0);
             self.londeg = piece[i + 1..].parse().unwrap_or(0.0);
             self.coor = vec![self.latdeg.to_string(), self.londeg.to_string()];
-        }
-        // Degrees only format (e.g., "40 N 74 W")
-        else if self.pieces.len() >= 4 && Self::is_coor(&self.pieces[1], &self.pieces[3]) {
-            self.latdeg = self.parse_piece();
-            lat_ns = self.pieces.remove(0);
-            self.londeg = self.parse_piece();
-            lon_ew = self.pieces.remove(0);
-            self.coor = vec![
-                self.latdeg.to_string(),
-                lat_ns.clone(),
-                self.londeg.to_string(),
-                lon_ew.clone(),
-            ];
-        }
-        // Degrees + minutes format (e.g., "40 30 N 74 0 W")
-        else if self.pieces.len() >= 6 && Self::is_coor(&self.pieces[2], &self.pieces[5]) {
-            self.latdeg = self.parse_piece();
-            latmin = self.parse_piece();
-            lat_ns = self.pieces.remove(0);
-            self.londeg = self.parse_piece();
-            lonmin = self.parse_piece();
-            lon_ew = self.pieces.remove(0);
-            self.coor = vec![
-                self.latdeg.to_string(),
-                latmin.to_string(),
-                lat_ns.clone(),
-                self.londeg.to_string(),
-                lonmin.to_string(),
-                lon_ew.clone(),
-            ];
-        }
-        // Degrees + minutes + seconds format (e.g., "40 30 45 N 74 0 21 W")
-        else if self.pieces.len() >= 8 && Self::is_coor(&self.pieces[3], &self.pieces[7]) {
-            self.latdeg = self.parse_piece();
-            latmin = self.parse_piece();
-            latsec = self.parse_piece();
-            lat_ns = self.pieces.remove(0);
-            self.londeg = self.parse_piece();
-            lonmin = self.parse_piece();
-            lonsec = self.parse_piece();
-            lon_ew = self.pieces.remove(0);
-            self.coor = vec![
-                self.latdeg.to_string(),
-                latmin.to_string(),
-                latsec.to_string(),
-                lat_ns.clone(),
-                self.londeg.to_string(),
-                lonmin.to_string(),
-                lonsec.to_string(),
-                lon_ew.clone(),
-            ];
-        } else {
-            return Err(anyhow!("Unrecognized format"));
+            return Ok(("N".to_string(), "E".to_string(), 0.0, 0.0, 0.0, 0.0));
         }
 
-        Ok((lat_ns, lon_ew, latmin, lonmin, latsec, lonsec))
+        // Degrees (1 piece per coordinate), degrees + minutes (2), or
+        // degrees + minutes + seconds (3); each coordinate is followed by its
+        // N/S or E/W indicator.
+        let Some(component_count) = [1, 2, 3].into_iter().find(|&k| {
+            self.pieces.len() >= 2 * k + 2
+                && Self::is_coor(&self.pieces[k], &self.pieces[2 * k + 1])
+        }) else {
+            return Err(anyhow!("Unrecognized format"));
+        };
+
+        let mut lat_pieces = Vec::with_capacity(component_count);
+        for _ in 0..component_count {
+            lat_pieces.push(self.parse_piece());
+        }
+        let lat_ns = self.pieces.remove(0);
+        let mut lon_pieces = Vec::with_capacity(component_count);
+        for _ in 0..component_count {
+            lon_pieces.push(self.parse_piece());
+        }
+        let lon_ew = self.pieces.remove(0);
+
+        self.latdeg = lat_pieces[0];
+        self.londeg = lon_pieces[0];
+        self.coor = lat_pieces
+            .iter()
+            .map(ToString::to_string)
+            .chain([lat_ns.clone()])
+            .chain(lon_pieces.iter().map(ToString::to_string))
+            .chain([lon_ew.clone()])
+            .collect();
+
+        Ok((
+            lat_ns,
+            lon_ew,
+            lat_pieces.get(1).copied().unwrap_or(0.0),
+            lon_pieces.get(1).copied().unwrap_or(0.0),
+            lat_pieces.get(2).copied().unwrap_or(0.0),
+            lon_pieces.get(2).copied().unwrap_or(0.0),
+        ))
     }
 
     /// Validate coordinate ranges
@@ -229,28 +206,6 @@ impl GeoParam {
         self.londeg *= lonfactor;
     }
 
-    /// Given decimal degrees latitude and longitude, convert to string
-    pub fn make_position(lat: f64, lon: f64) -> String {
-        let latdms = MinSecResult::new(lat);
-        let londms = MinSecResult::new(lon);
-
-        let mut outlat = format!("{}°\u{00A0}", latdms.deg().abs() as i32);
-        let mut outlon = format!("{}°\u{00A0}", londms.deg().abs() as i32);
-
-        if latdms.min() != 0.0 || londms.min() != 0.0 || latdms.sec() != 0.0 || londms.sec() != 0.0
-        {
-            outlat.push_str(&format!("{}′\u{00A0}", latdms.min() as i32));
-            outlon.push_str(&format!("{}′\u{00A0}", londms.min() as i32));
-
-            if latdms.sec() != 0.0 || londms.sec() != 0.0 {
-                outlat.push_str(&format!("{}″\u{00A0}", latdms.sec()));
-                outlon.push_str(&format!("{}″\u{00A0}", londms.sec()));
-            }
-        }
-
-        format!("{}{} {}{}", outlat, latdms.ns(), outlon, londms.ew())
-    }
-
     /// Get the additional attributes in an associative array (HashMap)
     pub fn get_attr(&mut self) -> HashMap<String, String> {
         let mut attributes = HashMap::new();
@@ -285,62 +240,12 @@ impl GeoParam {
         (ns == "N" || ns == "S") && (ew == "E" || ew == "W")
     }
 
-    /// Get composite position in RFC2045 format
-    pub fn get_position(&self) -> String {
-        format!("{};{}", self.latdeg, self.londeg)
-    }
-
-    /// Produce markup suitable for use in page
-    /// Use original content as much as possible
-    pub fn get_markup(&self) -> Result<String> {
-        let n = self.coor.len();
-
-        if n == 0 {
-            // Range is special case
-            Ok(format!(
-                "{} to {}",
-                Self::make_position(self.latdeg_min, self.londeg_min),
-                Self::make_position(self.latdeg_max, self.londeg_max)
-            ))
-        } else if n == 2 {
-            Ok(format!("{};{}", self.coor[0], self.coor[1]))
-        } else if n == 4 {
-            Ok(format!(
-                "{}°\u{00A0}{} {}°\u{00A0}{}",
-                self.coor[0], self.coor[1], self.coor[2], self.coor[3]
-            ))
-        } else if n == 6 {
-            Ok(format!(
-                "{}°{}′\u{00A0}{} {}°{}′\u{00A0}{}",
-                self.coor[0], self.coor[1], self.coor[2], self.coor[3], self.coor[4], self.coor[5]
-            ))
-        } else if n == 8 {
-            Ok(format!(
-                "{}°{}′{}″\u{00A0}{} {}°{}′{}″\u{00A0}{}",
-                self.coor[0],
-                self.coor[1],
-                self.coor[2],
-                self.coor[3],
-                self.coor[4],
-                self.coor[5],
-                self.coor[6],
-                self.coor[7]
-            ))
-        } else {
-            Err(anyhow!("Invalid coordinate length"))
-        }
-    }
-
     pub const fn coor(&self) -> &Vec<String> {
         &self.coor
     }
 
     pub const fn pieces(&self) -> &Vec<String> {
         &self.pieces
-    }
-
-    pub const fn pieces_mut(&mut self) -> &mut Vec<String> {
-        &mut self.pieces
     }
 }
 
@@ -370,6 +275,24 @@ mod tests {
     }
 
     #[test]
+    fn test_coor_representation_by_format() {
+        let geo_semicolon = GeoParam::new("40.5;-74.5").unwrap();
+        assert_eq!(geo_semicolon.coor(), &["40.5", "-74.5"]);
+
+        let geo_degrees = GeoParam::new("40 N 74 W").unwrap();
+        assert_eq!(geo_degrees.coor(), &["40", "N", "74", "W"]);
+
+        let geo_deg_min = GeoParam::new("40 30 N 74 15 W").unwrap();
+        assert_eq!(geo_deg_min.coor(), &["40", "30", "N", "74", "15", "W"]);
+
+        let geo_dms = GeoParam::new("40 42 46 n 74 0 21 w").unwrap();
+        assert_eq!(
+            geo_dms.coor(),
+            &["40", "42", "46", "n", "74", "0", "21", "w"]
+        );
+    }
+
+    #[test]
     fn test_range() {
         let geo = GeoParam::new("40 N 74 W to 41 N 73 W").unwrap();
         assert_eq!(geo.latdeg_min, 40.0);
@@ -378,15 +301,6 @@ mod tests {
         assert_eq!(geo.londeg_max, -73.0);
         assert_eq!(geo.latdeg, 40.5);
         assert_eq!(geo.londeg, -73.5);
-    }
-
-    #[test]
-    fn test_make_position() {
-        let position = GeoParam::make_position(40.7128, -74.0060);
-        assert!(position.contains("40°"));
-        assert!(position.contains("N"));
-        assert!(position.contains("74°"));
-        assert!(position.contains("W"));
     }
 
     #[test]
@@ -403,29 +317,6 @@ mod tests {
         let geo = GeoParam::new("40 30 N 74 15 W").unwrap();
         assert_eq!(geo.latdeg, 40.5); // 40 + 30/60 = 40.5
         assert_eq!(geo.londeg, -74.25); // -(74 + 15/60) = -74.25
-    }
-
-    #[test]
-    fn test_get_position() {
-        let geo = GeoParam::new("40.5_N_74.5_W").unwrap();
-        assert_eq!(geo.get_position(), "40.5;-74.5");
-    }
-
-    #[test]
-    fn test_get_markup_semicolon() {
-        let geo = GeoParam::new("40.5;-74.5").unwrap();
-        let markup = geo.get_markup().unwrap();
-        assert_eq!(markup, "40.5;-74.5");
-    }
-
-    #[test]
-    fn test_get_markup_degrees() {
-        let geo = GeoParam::new("40 N 74 W").unwrap();
-        let markup = geo.get_markup().unwrap();
-        assert!(markup.contains("40°"));
-        assert!(markup.contains("N"));
-        assert!(markup.contains("74°"));
-        assert!(markup.contains("W"));
     }
 
     #[test]
