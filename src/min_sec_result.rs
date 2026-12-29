@@ -68,4 +68,47 @@ mod tests {
         assert_eq!(result_neg.ns(), "S");
         assert_eq!(result_neg.ew(), "W");
     }
+
+    #[test]
+    fn test_new_minutes_and_seconds() {
+        let result = MinSecResult::new(40.625);
+        assert_eq!(result.deg(), 40.625);
+        assert_eq!(result.min(), 37.5);
+        assert_eq!(result.sec(), 30.0);
+        assert_eq!(result.ns(), "N");
+        assert_eq!(result.ew(), "E");
+
+        let result_neg = MinSecResult::new(-74.625);
+        assert_eq!(result_neg.deg(), -74.625);
+        assert_eq!(result_neg.min(), 37.5);
+        assert_eq!(result_neg.sec(), 30.0);
+        assert_eq!(result_neg.ns(), "S");
+        assert_eq!(result_neg.ew(), "W");
+    }
+
+    #[test]
+    fn test_new_rounds_degrees_to_six_decimals() {
+        let result = MinSecResult::new(12.345_678_9);
+        assert!((result.deg() - 12.345_679).abs() < 1e-9);
+        assert_eq!(result.deg().to_string(), "12.345679");
+    }
+
+    #[test]
+    fn test_new_zero_and_rounding_into_next_degree() {
+        let zero = MinSecResult::new(0.0);
+        assert_eq!(zero.deg(), 0.0);
+        assert_eq!(zero.min(), 0.0);
+        assert_eq!(zero.sec(), 0.0);
+        assert_eq!(zero.ns(), "N");
+        assert_eq!(zero.ew(), "E");
+
+        let negative_zero = MinSecResult::new(-0.0);
+        assert_eq!(negative_zero.ns(), "N");
+        assert_eq!(negative_zero.ew(), "E");
+
+        let rounded_up = MinSecResult::new(59.999_999_9);
+        assert_eq!(rounded_up.deg(), 60.0);
+        assert_eq!(rounded_up.min(), 0.0);
+        assert_eq!(rounded_up.sec(), 0.0);
+    }
 }

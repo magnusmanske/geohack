@@ -20,10 +20,10 @@ macro_rules! insert_map {
 ///
 /// Usage:
 /// ```
-/// let map = hash_map! {
+/// let map = hash_map!({
 ///     "key1" => "value1",
 ///     "key2" => "value2",
-/// };
+/// });
 /// ```
 #[macro_export]
 macro_rules! hash_map {
@@ -36,4 +36,35 @@ macro_rules! hash_map {
             map
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn test_hash_map_macro() {
+        let map = crate::hash_map!({
+            "a" => 1,
+            "b" => "two",
+            "c" => true,
+        });
+        assert_eq!(map.len(), 3);
+        assert_eq!(map["a"], "1");
+        assert_eq!(map["b"], "two");
+        assert_eq!(map["c"], "true");
+    }
+
+    #[test]
+    fn test_insert_map_overwrites_existing_keys() {
+        let mut map = std::collections::HashMap::new();
+        crate::insert_map!(map, {
+            "a" => 1,
+            "b" => "two".to_string(),
+        });
+        assert_eq!(map["a"], "1");
+        assert_eq!(map["b"], "two");
+
+        crate::insert_map!(map, { "a" => 3 });
+        assert_eq!(map["a"], "3");
+        assert_eq!(map.len(), 2);
+    }
 }

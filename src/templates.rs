@@ -432,4 +432,79 @@ mod tests {
     fn test_fresh_entry_is_not_stale() {
         assert!(!CachedTemplate::new(Some("x".into()), FRESH_FOR).is_stale());
     }
+
+    #[test]
+    fn test_pagename_url_encodes_globe() {
+        let key = TemplateKey {
+            language: "en".to_string(),
+            globe: "my globe".to_string(),
+            sandbox: false,
+            project: None,
+        };
+        assert_eq!(key.pagename(), "Template:GeoTemplate/my%20globe");
+    }
+
+    #[test]
+    fn test_cache_key_distinguishes_fields() {
+        let base = TemplateKey {
+            language: "en".to_string(),
+            globe: String::new(),
+            sandbox: false,
+            project: None,
+        };
+        let variants = [
+            TemplateKey {
+                language: "de".to_string(),
+                ..base.clone()
+            },
+            TemplateKey {
+                globe: "mars".to_string(),
+                ..base.clone()
+            },
+            TemplateKey {
+                sandbox: true,
+                ..base.clone()
+            },
+            TemplateKey {
+                project: Some("wikivoyage".to_string()),
+                ..base.clone()
+            },
+        ];
+        for variant in variants {
+            assert_ne!(variant.cache_key(), base.cache_key());
+        }
+    }
+
+    #[test]
+    fn test_template_missing_display() {
+        let error = TemplateMissing {
+            pagename: "Template:GeoTemplate/export".to_string(),
+        };
+        assert_eq!(
+            error.to_string(),
+            "Template:GeoTemplate/export does not exist"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_load_returns_fresh_cached_template() {
+        let templates = Templates::default();
+        let key = TemplateKey {
+            language: "en".to_string(),
+            globe: String::new(),
+            sandbox: false,
+            project: None,
+        };
+        templates
+            .cache
+            .insert(
+                key.cache_key(),
+                CachedTemplate::new(Some("hello".into()), FRESH_FOR),
+            )
+            .await;
+
+        let query = QueryParameters::new_for_test("40_N_74_W", None);
+        let html = templates.load("en", "", &query, false).await.unwrap();
+        assert_eq!(&*html, "hello");
+    }
 }

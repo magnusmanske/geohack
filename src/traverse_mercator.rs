@@ -296,4 +296,78 @@ mod tests {
         assert_eq!(ch1903_far.northing(), 0.0);
         assert_eq!(ch1903_far.easting(), 0.0);
     }
+
+    #[test]
+    fn test_utm_southern_hemisphere() {
+        // Sydney: zone 56, latitude band H, large southern false northing
+        let utm = Utm::from_lat_lon(-33.8688, 151.2093);
+        assert_eq!(utm.zone(), "56H");
+        assert!((6_200_000.0..6_300_000.0).contains(&utm.northing()));
+        assert!((300_000.0..350_000.0).contains(&utm.easting()));
+    }
+
+    #[test]
+    fn test_utm_forced_zone_matches_auto_zone() {
+        let latitude = 55.670_367_3;
+        let longitude = 12.388_764_7;
+        let auto = Utm::from_lat_lon(latitude, longitude);
+        assert_eq!(auto.zone(), "33U");
+
+        let forced = Utm::from_lat_lon_forced_zone(latitude, longitude, 33);
+        assert_eq!(forced.zone(), "33");
+        assert_eq!(forced.easting(), auto.easting());
+        assert_eq!(forced.northing(), auto.northing());
+    }
+
+    #[test]
+    fn test_utm_latitude_boundaries() {
+        // The valid latitude range is inclusive at -80 and 84
+        let north_edge = Utm::from_lat_lon(84.0, 10.0);
+        assert_ne!(north_edge.northing(), 0.0);
+        let south_edge = Utm::from_lat_lon(-80.0, 10.0);
+        assert_ne!(south_edge.northing(), 0.0);
+
+        for latitude in [84.000_1, -80.000_1] {
+            let utm = Utm::from_lat_lon(latitude, 10.0);
+            assert_eq!(utm.northing(), 0.0, "latitude: {latitude}");
+            assert_eq!(utm.easting(), 0.0, "latitude: {latitude}");
+        }
+    }
+
+    #[test]
+    fn test_normalize_longitude_boundaries() {
+        assert_eq!(normalize_longitude(180.0), -180.0);
+        assert_eq!(normalize_longitude(-180.0), -180.0);
+        assert_eq!(normalize_longitude(360.0), 0.0);
+        assert_eq!(normalize_longitude(-360.0), 0.0);
+    }
+
+    #[test]
+    fn test_osgb36_grid_reference_rejects_out_of_area() {
+        assert_eq!(OSGB36::make_grid_reference(-1.0, 0.0), "");
+        assert_eq!(OSGB36::make_grid_reference(700_000.0, 0.0), "");
+        assert_eq!(OSGB36::make_grid_reference(0.0, 1_300_000.0), "");
+        // Known reference from a valid grid position
+        assert_eq!(
+            OSGB36::make_grid_reference(530_004.0, 180_446.0),
+            "TQ3000480446"
+        );
+    }
+
+    #[test]
+    fn test_ch1903_boundary_range() {
+        let edge_low = CH1903::from_lat_lon(45.5, 5.0);
+        assert_ne!(edge_low.northing(), 0.0);
+        assert_ne!(edge_low.easting(), 0.0);
+        let edge_high = CH1903::from_lat_lon(48.0, 11.0);
+        assert_ne!(edge_high.northing(), 0.0);
+        assert_ne!(edge_high.easting(), 0.0);
+
+        for (latitude, longitude) in [(45.499, 5.0), (48.001, 11.0), (46.9, 4.999), (46.9, 11.001)]
+        {
+            let ch1903 = CH1903::from_lat_lon(latitude, longitude);
+            assert_eq!(ch1903.northing(), 0.0, "lat: {latitude}, lon: {longitude}");
+            assert_eq!(ch1903.easting(), 0.0, "lat: {latitude}, lon: {longitude}");
+        }
+    }
 }

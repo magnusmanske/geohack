@@ -120,4 +120,37 @@ mod tests {
         // OSGB36 is only valid for UK
         assert!(tmf.osgb36.grid_reference().is_empty());
     }
+
+    #[test]
+    fn test_transverse_mercator_forms_london_rep_map_values() {
+        // Trafalgar Square
+        let geo = GeoParam::new("51.5080_N_0.1281_W").unwrap();
+        let tmf = TransverseMercatorForms::new(&geo);
+
+        let mut rep_map = HashMap::new();
+        tmf.add_rep_map(&mut rep_map);
+
+        assert_eq!(rep_map["utmzone"], "30U");
+        assert_eq!(rep_map["osgb36ref"], "TQ3000480446");
+        let osgb_easting: f64 = rep_map["osgb36easting"].parse().unwrap();
+        let osgb_northing: f64 = rep_map["osgb36northing"].parse().unwrap();
+        assert!((osgb_easting - 530_004.0).abs() <= 1.5);
+        assert!((osgb_northing - 180_446.0).abs() <= 1.5);
+    }
+
+    #[test]
+    fn test_transverse_mercator_forms_outside_uk_rep_map_values() {
+        let geo = GeoParam::new("40.7128_N_74.0060_W").unwrap();
+        let tmf = TransverseMercatorForms::new(&geo);
+
+        let mut rep_map = HashMap::new();
+        tmf.add_rep_map(&mut rep_map);
+
+        assert_eq!(rep_map["utmzone"], "18T");
+        assert_eq!(rep_map["osgb36ref"], "");
+        assert_eq!(rep_map["osgb36easting"], "0");
+        assert_eq!(rep_map["osgb36northing"], "0");
+        assert_eq!(rep_map["ch1903easting"], "0");
+        assert_eq!(rep_map["ch1903northing"], "0");
+    }
 }
