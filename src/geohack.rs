@@ -687,6 +687,128 @@ mod tests {
         assert_eq!(geohack.title, "Tom &amp; Jerry");
     }
 
+    #[test]
+    fn test_get_div_section_simple_and_nested() {
+        let html = r#"<div id="x">a</div><div>b</div>"#;
+        assert_eq!(
+            GeoHack::get_div_section(html, "x", 0),
+            r#"<div id="x">a</div>"#
+        );
+
+        let nested = r#"<div id="x"><div>inner</div>tail</div>after"#;
+        assert_eq!(
+            GeoHack::get_div_section(nested, "x", 0),
+            r#"<div id="x"><div>inner</div>tail</div>"#
+        );
+    }
+
+    #[test]
+    fn test_get_div_section_missing_id_or_unterminated() {
+        assert_eq!(
+            GeoHack::get_div_section(r#"<div id="y">a</div>"#, "x", 0),
+            ""
+        );
+        assert_eq!(GeoHack::get_div_section(r#"<div id="x">a"#, "x", 0), "");
+    }
+
+    #[test]
+    fn test_make_link_long_params() {
+        // Characters outside the short-URL set force the /geohack form
+        assert_eq!(
+            GeoHack::make_link("de", "40 N 74 W", ""),
+            "/geohack?language=de&params=40 N 74 W"
+        );
+        assert_eq!(
+            GeoHack::make_link("de", "40 N 74 W", "Test_Page"),
+            "/geohack?pagename=Test_Page&language=de&params=40 N 74 W"
+        );
+    }
+
+    #[test]
+    fn test_build_title_variants() {
+        let mut geohack = GeoHack::new();
+        geohack.title = "Foo".to_string();
+        assert_eq!(geohack.build_title(), "GeoHack - Foo");
+
+        geohack.title.clear();
+        geohack.pagename = "Test_Page".to_string();
+        assert_eq!(geohack.build_title(), "GeoHack - Test Page");
+
+        geohack.pagename.clear();
+        geohack.map_sources = MapSources::new("40.5_N_74.25_W", "en").unwrap();
+        assert_eq!(geohack.build_title(), "GeoHack (40.5; -74.25)");
+    }
+
+    #[test]
+    fn test_sanitize_html_removes_script_and_unescapes_apostrophe() {
+        assert_eq!(
+            GeoHack::sanitize_html("<script>alert('x')</script>safe"),
+            "safe"
+        );
+        assert_eq!(GeoHack::sanitize_html(r"it\'s"), "it's");
+        assert_eq!(GeoHack::sanitize_html("plain"), "plain");
+    }
+
+    #[test]
+    fn test_init_from_query_rejects_empty_and_invalid_params() {
+        let mut geohack = GeoHack::new();
+        let empty = QueryParameters::new_for_test("", None);
+        let empty_err = geohack.init_from_query(&empty).unwrap_err();
+        assert_eq!(
+            empty_err.to_string(),
+            "No parameters given (&params= is empty or missing)"
+        );
+
+        let invalid = QueryParameters::new_for_test("not coordinates", None);
+        let invalid_err = geohack.init_from_query(&invalid).unwrap_err();
+        assert_eq!(invalid_err.to_string(), "Unrecognized format");
+    }
+
+    #[test]
+    fn test_init_from_query_pagename_from_index_php_referrer() {
+        let mut geohack = GeoHack::new();
+        let mut query = QueryParameters::new_for_test("40_N_74_W", None);
+        query.set_http_referrer(Some(
+            "https://en.wikipedia.org/w/index.php?title=Some_Page&oldid=1".to_string(),
+        ));
+        geohack.init_from_query(&query).unwrap();
+        assert_eq!(geohack.pagename, "Some_Page");
+        assert_eq!(geohack.title, "Some Page");
+    }
+
+    #[test]
+    fn test_init_from_query_unmatched_referrer_leaves_pagename_empty() {
+        let mut geohack = GeoHack::new();
+        let mut query = QueryParameters::new_for_test("40_N_74_W", None);
+        query.set_http_referrer(Some("https://example.com/not-a-wiki-page".to_string()));
+        geohack.init_from_query(&query).unwrap();
+        assert_eq!(geohack.pagename, "");
+        assert_eq!(geohack.title, "");
+    }
+
+    #[test]
+    fn test_detect_region_zoom_globe_all_attributes() {
+        let mut geohack = GeoHack::new();
+        geohack.map_sources =
+            MapSources::new("40_N_74_W_region:US-NY_zoom:12_globe:Mars", "en").unwrap();
+        geohack.detect_region_zoom_globe();
+        assert_eq!(geohack.region_name.as_deref(), Some("US"));
+        assert_eq!(geohack.globe, "mars");
+        assert_eq!(geohack.nlzoom, "12");
+    }
+
+    #[test]
+    fn test_logo_url_known_and_unknown_globe() {
+        let mut geohack = GeoHack::new();
+        geohack.globe = "mars".to_string();
+        let mars = geohack.logo_url().to_string();
+        assert!(!mars.is_empty());
+
+        geohack.globe = "unknown-globe".to_string();
+        let fallback = GeoHack::logo_urls().get("");
+        assert_eq!(geohack.logo_url(), fallback.map_or("", String::as_str));
+    }
+
     // The tests below (test_#) are all examples from the original testcases.html
     // The template HTML and the expected output are cached.
     // The expected output has been validated manually against the original geohack.php output.

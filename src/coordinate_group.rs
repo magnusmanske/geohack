@@ -169,4 +169,61 @@ mod tests {
         assert_eq!(cg.latdeg_outer_abs, 41);
         assert_eq!(cg.londeg_outer_abs, 75);
     }
+
+    #[test]
+    fn test_coordinate_group_equator_and_prime_meridian() {
+        let geo = GeoParam::new("0_N_0_E").unwrap();
+        let cg = CoordinateGroup::new(&geo);
+
+        assert_eq!(cg.latdegint, "0");
+        assert_eq!(cg.londegint, "0");
+        assert_eq!(cg.lat.ns(), "N");
+        assert_eq!(cg.lon.ew(), "E");
+        assert_eq!(cg.latdeg_outer_abs, 0);
+        assert_eq!(cg.londeg_outer_abs, 0);
+        // Longitude 0 takes the non-positive branch: 0 + 180
+        assert_eq!(cg.longantipodes, 180.0);
+    }
+
+    #[test]
+    fn test_coordinate_group_rep_map_values() {
+        let geo = GeoParam::new("40.5_N_74.25_W").unwrap();
+        let cg = CoordinateGroup::new(&geo);
+
+        let mut rep_map = HashMap::new();
+        cg.add_rep_map(&mut rep_map);
+
+        let expected = [
+            ("latdegdec", "40.5"),
+            ("londegdec", "-74.25"),
+            ("latdegdecabs", "40.5"),
+            ("londegdecabs", "74.25"),
+            ("latdeground", "41"),
+            ("londeground", "-74"),
+            ("latdegroundabs", "41"),
+            ("londegroundabs", "74"),
+            ("latdeg_outer_abs", "41"),
+            ("londeg_outer_abs", "75"),
+            ("latantipodes", "-40.5"),
+            ("longantipodes", "105.75"),
+            ("londegneg", "74.25"),
+            ("latdegint", "40"),
+            ("londegint", "-74"),
+            ("latdegabs", "40"),
+            ("londegabs", "74"),
+            ("latmindec", "30"),
+            ("lonmindec", "15"),
+            ("latminint", "30"),
+            ("lonminint", "15"),
+            ("latsecdec", "0"),
+            ("lonsecdec", "0"),
+            ("latsecint", "0"),
+            ("lonsecint", "0"),
+            ("latNS", "N"),
+            ("lonEW", "W"),
+        ];
+        for (key, value) in expected {
+            assert_eq!(rep_map[key], value, "key: {key}");
+        }
+    }
 }

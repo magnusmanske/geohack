@@ -243,11 +243,28 @@ mod tests {
     }
 
     #[test]
+    fn test_region_string_edge_cases() {
+        for (region, expected) in [
+            ("us-ny", "NY"),
+            ("US-abcdefghij", "ABCDEFGH"),
+            ("US-", ""),
+            ("-NY", "NY"),
+        ] {
+            let mut attr = HashMap::new();
+            attr.insert("region".to_string(), region.to_string());
+            let msv = MiscMapSourceValues::new("", "", "", attr);
+            assert_eq!(msv.region_string(), expected, "region: {region}");
+        }
+    }
+
+    #[test]
     fn test_add_rep_map() {
         let mut attr = HashMap::new();
         attr.insert("type".to_string(), "city".to_string());
         attr.insert("region".to_string(), "US-NY".to_string());
         attr.insert("scale".to_string(), "100000".to_string());
+        attr.insert("globe".to_string(), "mars".to_string());
+        attr.insert("page".to_string(), "Foo".to_string());
 
         let msv = MiscMapSourceValues::new("Test Page", "Test Title", "/US", attr);
 
@@ -259,7 +276,15 @@ mod tests {
         assert_eq!(rep_map.get("scale").unwrap(), "100000");
         assert_eq!(rep_map.get("type").unwrap(), "city");
         assert_eq!(rep_map.get("region").unwrap(), "US-NY");
+        assert_eq!(rep_map.get("globe").unwrap(), "mars");
+        assert_eq!(rep_map.get("page").unwrap(), "Foo");
         assert_eq!(rep_map.get("geocountry").unwrap(), "/US");
+        assert_eq!(rep_map.get("geoa1").unwrap(), "NY");
+        assert_eq!(rep_map.get("mmscale").unwrap(), "100000");
+        assert_eq!(rep_map.get("altitude").unwrap(), "14");
+        assert_eq!(rep_map.get("zoom").unwrap(), "6");
+        assert_eq!(rep_map.get("osmzoom").unwrap(), "12");
+        assert_eq!(rep_map.get("span").unwrap(), "0.1");
 
         // URL-encoded versions
         assert_eq!(rep_map.get("pagenamee").unwrap(), "Test%20Page");
@@ -289,6 +314,10 @@ mod tests {
         assert_eq!(MiscMapSourceValues::get_mmscale(1_000_000.0), 1_000_000);
         assert_eq!(MiscMapSourceValues::get_mmscale(100_000.0), 100_000);
         assert_eq!(MiscMapSourceValues::get_mmscale(50_000.0), 50_000);
+        assert_eq!(MiscMapSourceValues::get_mmscale(7_000.0), 10_000);
+        assert_eq!(MiscMapSourceValues::get_mmscale(6_999.0), 5_000);
+        assert_eq!(MiscMapSourceValues::get_mmscale(29_999_999.0), 20_000_000);
+        assert_eq!(MiscMapSourceValues::get_mmscale(0.0), 5_000);
         assert_eq!(MiscMapSourceValues::get_mmscale(5_000.0), 5_000);
         assert_eq!(MiscMapSourceValues::get_mmscale(1_000.0), 5_000);
     }
@@ -297,19 +326,25 @@ mod tests {
     fn test_get_osmzoom() {
         // Test OSM zoom levels
         assert_eq!(MiscMapSourceValues::get_osmzoom(0.0), 12); // Default for 0
-        assert!(MiscMapSourceValues::get_osmzoom(1_000.0) >= 15); // High zoom for small scale
-        assert!(MiscMapSourceValues::get_osmzoom(10_000_000.0) <= 5); // Low zoom for large scale
+        assert_eq!(MiscMapSourceValues::get_osmzoom(-5.0), 12);
+        assert_eq!(MiscMapSourceValues::get_osmzoom(1_000.0), 18);
+        assert_eq!(MiscMapSourceValues::get_osmzoom(1_693.0), 18);
+        assert_eq!(MiscMapSourceValues::get_osmzoom(3_386.0), 17);
+        assert_eq!(MiscMapSourceValues::get_osmzoom(1_000_000.0), 9);
+        assert_eq!(MiscMapSourceValues::get_osmzoom(10_000_000.0), 5);
         // Ensure clamping works
-        assert!(MiscMapSourceValues::get_osmzoom(1.0) <= 18);
-        assert!(MiscMapSourceValues::get_osmzoom(1_000_000_000.0) >= 0);
+        assert_eq!(MiscMapSourceValues::get_osmzoom(1.0), 18);
+        assert_eq!(MiscMapSourceValues::get_osmzoom(1_000_000_000.0), 0);
     }
 
     #[test]
     fn test_get_zoom() {
         // Test Mapquest-style zoom
         assert_eq!(MiscMapSourceValues::get_zoom(0.0), 9); // Default for 0
-        assert!(MiscMapSourceValues::get_zoom(100_000.0) >= 0);
-        assert!(MiscMapSourceValues::get_zoom(100_000.0) <= 9);
+        assert_eq!(MiscMapSourceValues::get_zoom(-1.0), 9);
+        assert_eq!(MiscMapSourceValues::get_zoom(100_000.0), 6);
+        assert_eq!(MiscMapSourceValues::get_zoom(1.0), 9); // Clamped to max 9
+        assert_eq!(MiscMapSourceValues::get_zoom(10_000_000_000.0), 0); // Clamped to min 0
     }
 
     #[test]
@@ -318,6 +353,8 @@ mod tests {
         assert_eq!(MiscMapSourceValues::get_altitude(1_000_000.0), 143);
         assert_eq!(MiscMapSourceValues::get_altitude(500_000.0), 71);
         assert_eq!(MiscMapSourceValues::get_altitude(100.0), 1); // Minimum is 1
+        assert_eq!(MiscMapSourceValues::get_altitude(0.0), 1);
+        assert_eq!(MiscMapSourceValues::get_altitude(-1_000.0), 1);
     }
 
     #[test]
@@ -360,5 +397,18 @@ mod tests {
         assert_eq!(msv.r_pagename(), "Test Page");
         assert_eq!(msv.r_title(), "Test Title");
         assert_eq!(msv.region(), "/US");
+    }
+
+    #[test]
+    fn test_new_with_invalid_scale_uses_default_derived_values() {
+        let mut attr = HashMap::new();
+        attr.insert("scale".to_string(), "invalid".to_string());
+
+        let msv = MiscMapSourceValues::new("Page", "Title", "", attr);
+
+        assert_eq!(msv.scale_float(), 300_000.0);
+        assert_eq!(msv.mmscale(), 200_000);
+        assert_eq!(msv.altitude(), 42);
+        assert!((msv.span() - 0.3).abs() < f64::EPSILON);
     }
 }

@@ -397,4 +397,104 @@ mod tests {
             Err(e) => assert_eq!(e.to_string(), "Unrecognized format"),
         }
     }
+
+    #[test]
+    fn test_unrecognized_format_variants() {
+        for params in ["40 N 74", "40 N 74 N", "N 40 W 74", "40 X 74 W"] {
+            assert_eq!(
+                GeoParam::new(params).unwrap_err().to_string(),
+                "Unrecognized format",
+                "params: {params}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_range_reversed_keeps_min_max_order() {
+        let geo = GeoParam::new("41 N 73 W to 40 N 74 W").unwrap();
+        assert_eq!(geo.latdeg_min, 40.0);
+        assert_eq!(geo.latdeg_max, 41.0);
+        assert_eq!(geo.londeg_min, -74.0);
+        assert_eq!(geo.londeg_max, -73.0);
+        assert_eq!(geo.latdeg, 40.5);
+        assert_eq!(geo.londeg, -73.5);
+    }
+
+    #[test]
+    fn test_range_errors() {
+        let range_err = GeoParam::new("40 N 74 W to 91 N 73 W").unwrap_err();
+        assert_eq!(range_err.to_string(), "Out of range");
+
+        let missing_err = GeoParam::new("40 N 74 W to").unwrap_err();
+        assert_eq!(missing_err.to_string(), "No coordinates provided");
+    }
+
+    #[test]
+    fn test_boundary_coordinates_allowed() {
+        let geo_max = GeoParam::new("90 N 360 E").unwrap();
+        assert_eq!(geo_max.latdeg, 90.0);
+        assert_eq!(geo_max.londeg, 360.0);
+
+        let geo_min = GeoParam::new("90 S 360 W").unwrap();
+        assert_eq!(geo_min.latdeg, -90.0);
+        assert_eq!(geo_min.londeg, -360.0);
+
+        // PHP compatibility: minutes may reach 60 and roll into the degrees
+        let geo_rollover = GeoParam::new("40 60 N 74 60 W").unwrap();
+        assert_eq!(geo_rollover.latdeg, 41.0);
+        assert_eq!(geo_rollover.londeg, -75.0);
+    }
+
+    #[test]
+    fn test_minutes_seconds_out_of_range() {
+        for params in ["40 61 N 74 0 W", "40 0 61 N 74 0 0 W", "0 N 361 E"] {
+            assert_eq!(
+                GeoParam::new(params).unwrap_err().to_string(),
+                "Out of range",
+                "params: {params}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_dms_with_attributes_leaves_attributes_for_get_attr() {
+        let mut geo = GeoParam::new("40 42 46 N 74 0 21 W_type:city_region:US-NY").unwrap();
+        let pieces: Vec<&str> = geo.pieces().iter().map(String::as_str).collect();
+        assert_eq!(pieces, ["type:city", "region:US-NY"]);
+
+        let attr = geo.get_attr();
+        assert_eq!(attr.get("type").map(String::as_str), Some("city"));
+        assert_eq!(attr.get("region").map(String::as_str), Some("US-NY"));
+        assert!(geo.pieces().is_empty());
+    }
+
+    #[test]
+    fn test_semicolon_with_attributes() {
+        let mut geo = GeoParam::new("40.5;-74.5_type:city").unwrap();
+        assert_eq!(geo.latdeg, 40.5);
+        assert_eq!(geo.londeg, -74.5);
+        let attr = geo.get_attr();
+        assert_eq!(attr.get("type").map(String::as_str), Some("city"));
+    }
+
+    #[test]
+    fn test_get_attr_scale_uses_first_bare_number_from_end() {
+        // Attributes are popped from the end, so the last bare number wins
+        let mut geo = GeoParam::new("40_N_74_W_100000_200000_-5").unwrap();
+        let attr = geo.get_attr();
+        assert_eq!(attr.get("scale").map(String::as_str), Some("200000"));
+    }
+
+    #[test]
+    fn test_get_attr_scale_attribute_beats_bare_number() {
+        let mut geo = GeoParam::new("40_N_74_W_100000_scale:5000").unwrap();
+        let attr = geo.get_attr();
+        assert_eq!(attr.get("scale").map(String::as_str), Some("5000"));
+    }
+
+    #[test]
+    fn test_get_attr_ignores_bare_non_numbers_and_empty_keys() {
+        let mut geo = GeoParam::new("40_N_74_W_foo_:bar").unwrap();
+        assert!(geo.get_attr().is_empty());
+    }
 }

@@ -314,7 +314,41 @@ mod tests {
 
         MapSources::scale_zoom(&mut attr);
 
-        assert!(attr.contains_key("scale"));
+        let scale: f64 = attr.get("scale").unwrap().parse().unwrap();
+        assert_eq!(scale, 100_000.0);
+    }
+
+    #[test]
+    fn test_scale_dim_ignores_existing_scale_and_meter_suffix() {
+        let mut attr_existing = HashMap::new();
+        attr_existing.insert("scale".to_string(), "5000".to_string());
+        attr_existing.insert("dim".to_string(), "1000".to_string());
+        MapSources::scale_dim(&mut attr_existing);
+        assert_eq!(attr_existing.get("scale").unwrap(), "5000");
+
+        let mut attr_meters = HashMap::new();
+        attr_meters.insert("dim".to_string(), "250m".to_string());
+        MapSources::scale_dim(&mut attr_meters);
+        let scale: f64 = attr_meters.get("scale").unwrap().parse().unwrap();
+        assert_eq!(scale, 2500.0);
+
+        let mut attr_no_dim = HashMap::new();
+        MapSources::scale_dim(&mut attr_no_dim);
+        assert!(!attr_no_dim.contains_key("scale"));
+    }
+
+    #[test]
+    fn test_scale_zoom_ignores_existing_scale_and_invalid_zoom() {
+        let mut attr_existing = HashMap::new();
+        attr_existing.insert("scale".to_string(), "5000".to_string());
+        attr_existing.insert("zoom".to_string(), "12".to_string());
+        MapSources::scale_zoom(&mut attr_existing);
+        assert_eq!(attr_existing.get("scale").unwrap(), "5000");
+
+        let mut attr_invalid = HashMap::new();
+        attr_invalid.insert("zoom".to_string(), "not-a-number".to_string());
+        MapSources::scale_zoom(&mut attr_invalid);
+        assert!(!attr_invalid.contains_key("scale"));
     }
 
     #[test]
@@ -339,5 +373,101 @@ mod tests {
         // 8-piece coordinates should get 10000 scale
         let scale: i32 = attr.get("scale").unwrap().parse().unwrap();
         assert_eq!(scale, 10_000);
+    }
+
+    #[test]
+    fn test_default_scale_explicit_default_wins() {
+        let mut ms = MapSources::new("40_N_74_W", "en").unwrap();
+        let mut attr = HashMap::new();
+        attr.insert("default".to_string(), "50000".to_string());
+        attr.insert("type".to_string(), "country".to_string());
+
+        ms.default_scale(&mut attr);
+
+        assert_eq!(attr.get("scale").unwrap(), "50000");
+    }
+
+    #[test]
+    fn test_default_scale_precision_variants_and_existing_scale() {
+        // Degrees + minutes (6 pieces) -> 100_000
+        let mut ms_dm = MapSources::new("40_30_N_74_15_W", "en").unwrap();
+        let mut attr_dm = HashMap::new();
+        ms_dm.default_scale(&mut attr_dm);
+        assert_eq!(attr_dm.get("scale").unwrap(), "100000");
+
+        // Degree-only coordinates fall back to 300_000
+        let mut ms_deg = MapSources::new("40_N_74_W", "en").unwrap();
+        let mut attr_deg = HashMap::new();
+        ms_deg.default_scale(&mut attr_deg);
+        assert_eq!(attr_deg.get("scale").unwrap(), "300000");
+
+        // An explicit positive scale is never overwritten
+        let mut attr_existing = HashMap::new();
+        attr_existing.insert("scale".to_string(), "5000".to_string());
+        attr_existing.insert("type".to_string(), "country".to_string());
+        ms_deg.default_scale(&mut attr_existing);
+        assert_eq!(attr_existing.get("scale").unwrap(), "5000");
+    }
+
+    #[test]
+    fn test_default_scale_unknown_type_uses_precision() {
+        let mut ms = MapSources::new("40_N_74_W", "en").unwrap();
+        let mut attr = HashMap::new();
+        attr.insert("type".to_string(), "unknown-type".to_string());
+        ms.default_scale(&mut attr);
+        assert_eq!(attr.get("scale").unwrap(), "300000");
+    }
+
+    #[test]
+    fn test_default_scale_invalid_scale_recomputed() {
+        let mut ms = MapSources::new("40_N_74_W", "en").unwrap();
+        let mut attr = HashMap::new();
+        attr.insert("scale".to_string(), "invalid".to_string());
+        attr.insert("type".to_string(), "city".to_string());
+        ms.default_scale(&mut attr);
+        assert_eq!(attr.get("scale").unwrap(), "100000");
+    }
+
+    #[test]
+    fn test_build_output_replaces_placeholders() {
+        let mut ms = MapSources::new("40.5_N_74.25_W_type:city_region:US-NY", "en").unwrap();
+        ms.set_thetext(
+            "P={params}|L={language}|PN={pagename}|T={title}|G={geocountry}|A={geoa1}|E=&#123;language&#125;|NZ={nztmeasting};{nztmnorthing}|GM={pagename_gmaps}"
+                .to_string(),
+        );
+
+        let out = ms.build_output("Test Page", "Test Title").unwrap();
+
+        assert_eq!(
+            out,
+            "P=40.5_N_74.25_W_type:city_region:US-NY|L=en|PN=Test Page|T=Test Title|G=/US|A=NY|E=en|NZ=0;0|GM=Test%2BPage"
+        );
+    }
+
+    #[test]
+    fn test_build_output_escapes_language_for_html() {
+        let mut ms = MapSources::new("40_N_74_W", "en\"<").unwrap();
+        ms.set_thetext("{language}".to_string());
+        let out = ms.build_output("", "").unwrap();
+        assert_eq!(out, "en&quot;&lt;");
+    }
+
+    #[test]
+    fn test_build_output_does_not_re_escape_params() {
+        let params = "40_N_74_W_region:XX&quot;";
+        let mut ms = MapSources::new(params, "en").unwrap();
+        ms.set_thetext("{params}".to_string());
+        assert_eq!(ms.build_output("", "").unwrap(), params);
+    }
+
+    #[test]
+    fn test_build_output_scale_from_dim_and_zoom() {
+        let mut ms_dim = MapSources::new("40_N_74_W_dim:1000", "en").unwrap();
+        ms_dim.set_thetext("{scale}".to_string());
+        assert_eq!(ms_dim.build_output("", "").unwrap(), "10000");
+
+        let mut ms_zoom = MapSources::new("40_N_74_W_zoom:12", "en").unwrap();
+        ms_zoom.set_thetext("{scale}".to_string());
+        assert_eq!(ms_zoom.build_output("", "").unwrap(), "100000");
     }
 }

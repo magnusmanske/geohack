@@ -229,4 +229,39 @@ mod tests {
         let response = app.oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
     }
+
+    #[tokio::test]
+    async fn test_geohack_invalid_params_returns_400() {
+        use axum::body::Body;
+        use axum::extract::Request;
+        use tower::ServiceExt;
+
+        let app = add_layers(Router::new().route("/geohack.php", get(geohack)))
+            .with_state(AppState::default());
+
+        let response_invalid = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/geohack.php?params=invalid")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response_invalid.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(response_invalid.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("Bad request: Unrecognized format"));
+
+        for uri in ["/geohack.php?params=", "/geohack.php?language=en"] {
+            let response = app
+                .clone()
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "uri: {uri}");
+        }
+    }
 }
