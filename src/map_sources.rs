@@ -210,34 +210,39 @@ impl MapSources {
     }
 
     fn scale_dim(attr: &mut HashMap<String, String>) {
-        //   dim: to scale: convertion
-        if !attr.contains_key("scale") && attr.contains_key("dim") {
-            // dia (m) [ (in per m) * (pixels per in) * screen size ]
-            // Assume viewport size is 10 cm by 10 cm
-            // FIXME document numbers
-            // FIXME better convertion
-            if let Some(dim) = attr.get("dim") {
-                let dim_value = dim
-                    .replace("km", "000")
-                    .replace("m", "")
-                    .parse::<f64>()
-                    .unwrap_or(0.0);
-                attr.insert("scale".to_string(), (dim_value / 0.1).to_string());
-            }
+        // dim: to scale: conversion
+        if attr.contains_key("scale") {
+            return;
         }
+        let Some(dim) = attr.get("dim") else {
+            return;
+        };
+        // dia (m) [ (in per m) * (pixels per in) * screen size ]
+        // Assume viewport size is 10 cm by 10 cm
+        // FIXME document numbers
+        // FIXME better conversion
+        let dim_value = dim
+            .replace("km", "000")
+            .replace("m", "")
+            .parse::<f64>()
+            .unwrap_or(0.0);
+        attr.insert("scale".to_string(), (dim_value / 0.1).to_string());
     }
 
     fn scale_zoom(attr: &mut HashMap<String, String>) {
-        // zoom: comptability for nlwiki
-        if !attr.contains_key("scale") && attr.contains_key("zoom") {
-            // Incompatible with {zoom} and {osmzoom}
-            if let Some(zoom) = attr.get("zoom")
-                && let Ok(zoom_val) = zoom.parse::<f64>()
-            {
-                let scale = 2_f64.powf(12.0 - zoom_val) * 100000.0;
-                attr.insert("scale".to_string(), scale.to_string());
-            }
+        // zoom: compatibility for nlwiki
+        if attr.contains_key("scale") {
+            return;
         }
+        // Incompatible with {zoom} and {osmzoom}
+        let Some(zoom) = attr.get("zoom") else {
+            return;
+        };
+        let Ok(zoom_val) = zoom.parse::<f64>() else {
+            return;
+        };
+        let scale = 2_f64.powf(12.0 - zoom_val) * 100_000.0;
+        attr.insert("scale".to_string(), scale.to_string());
     }
 }
 
