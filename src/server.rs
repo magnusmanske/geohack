@@ -19,46 +19,46 @@ struct AppState {
     templates: Templates,
 }
 
-// Note: the `[(CONTENT_TYPE, ...)]` form replaces the `Content-Type` that axum
-// derives from the body type. `AppendHeaders` would add a second value instead,
-// yielding a malformed header such as `application/octet-stream,image/png`.
+/// Static asset response with an explicit `Content-Type`.
+///
+/// The `[(CONTENT_TYPE, ...)]` form replaces the `Content-Type` that axum
+/// derives from the body type. `AppendHeaders` would add a second value instead,
+/// yielding a malformed header such as `application/octet-stream,image/png`.
+fn static_asset(content_type: &'static str, data: &'static [u8]) -> impl IntoResponse {
+    ([(CONTENT_TYPE, content_type)], data)
+}
 
 #[axum::debug_handler]
 async fn main_css() -> impl IntoResponse {
-    (
-        [(CONTENT_TYPE, "text/css; charset=utf-8")],
-        include_str!("../data/main.css"),
+    static_asset(
+        "text/css; charset=utf-8",
+        include_bytes!("../data/main.css"),
     )
 }
 
 #[axum::debug_handler]
 async fn favicon_ico() -> impl IntoResponse {
-    const FAVICON: &[u8] = include_bytes!("../data/favicon.ico");
-    ([(CONTENT_TYPE, "image/x-icon")], FAVICON)
+    static_asset("image/x-icon", include_bytes!("../data/favicon.ico"))
 }
 
 #[axum::debug_handler]
 async fn siteicon_png() -> impl IntoResponse {
-    const SITEICON: &[u8] = include_bytes!("../data/siteicon.png");
-    ([(CONTENT_TYPE, "image/png")], SITEICON)
+    static_asset("image/png", include_bytes!("../data/siteicon.png"))
 }
 
 #[axum::debug_handler]
 async fn external_png() -> impl IntoResponse {
-    const EXTERNAL: &[u8] = include_bytes!("../data/external.png");
-    ([(CONTENT_TYPE, "image/png")], EXTERNAL)
+    static_asset("image/png", include_bytes!("../data/external.png"))
 }
 
 #[axum::debug_handler]
 async fn bullet_gif() -> impl IntoResponse {
-    const BULLET: &[u8] = include_bytes!("../data/bullet.gif");
-    ([(CONTENT_TYPE, "image/gif")], BULLET)
+    static_asset("image/gif", include_bytes!("../data/bullet.gif"))
 }
 
 #[axum::debug_handler]
 async fn lock_icon_gif() -> impl IntoResponse {
-    const LOCK_ICON: &[u8] = include_bytes!("../data/lock_icon.gif");
-    ([(CONTENT_TYPE, "image/gif")], LOCK_ICON)
+    static_asset("image/gif", include_bytes!("../data/lock_icon.gif"))
 }
 
 #[axum::debug_handler]
